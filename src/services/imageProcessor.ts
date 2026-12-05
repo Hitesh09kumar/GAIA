@@ -1,39 +1,47 @@
 import type { SelectedImage, SupportedMimeType } from "../types/analysis";
 
-export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+export const MAX_OUTPUT_SIZE_BYTES = 10 * 1024 * 1024;
+export const MAX_INPUT_SIZE_BYTES = 50 * 1024 * 1024;
 export const MAX_IMAGE_DIMENSION_PX = 1024;
 const OUTPUT_QUALITY = 0.85;
 
-const ALLOWED_MIME_TYPES = new Set<SupportedMimeType>([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
+const IMAGE_EXTENSIONS = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".gif",
+  ".bmp",
+  ".avif",
+  ".svg",
+  ".ico",
+  ".tif",
+  ".tiff",
+  ".jfif",
 ]);
 
-function inferMimeType(file: File): SupportedMimeType | null {
-  if (ALLOWED_MIME_TYPES.has(file.type as SupportedMimeType)) {
-    return file.type as SupportedMimeType;
+function hasImageExtension(fileName: string): boolean {
+  const lower = fileName.toLowerCase();
+  for (const ext of IMAGE_EXTENSIONS) {
+    if (lower.endsWith(ext)) {
+      return true;
+    }
   }
-
-  const lower = file.name.toLowerCase();
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".webp")) return "image/webp";
-  return null;
+  return false;
 }
 
 export function validateImageFile(file: File): string | null {
-  const mimeType = inferMimeType(file);
-  if (!mimeType) {
-    return "Unsupported file type. Please choose a JPG, PNG, or WEBP image.";
-  }
-
   if (file.size === 0) {
     return "The selected file is empty. Please choose another image.";
   }
 
-  if (file.size > MAX_IMAGE_SIZE_BYTES) {
-    return "Image is too large. Maximum allowed size is 10 MB.";
+  if (file.size > MAX_INPUT_SIZE_BYTES) {
+    return "Image file is too large to process in the browser (max 50 MB).";
+  }
+
+  const isImageMime = file.type.startsWith("image/");
+  if (!isImageMime && !hasImageExtension(file.name)) {
+    return "This file does not appear to be an image. Please choose an image file.";
   }
 
   return null;
@@ -44,7 +52,11 @@ function loadImageElement(objectUrl: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () =>
-      reject(new Error("Could not read this image. Please try another file."));
+      reject(
+        new Error(
+          "Could not decode this image in your browser. Try a JPG, PNG, WEBP, GIF, BMP, or AVIF file."
+        )
+      );
     img.src = objectUrl;
   });
 }
@@ -58,7 +70,7 @@ function canvasToBlob(
     canvas.toBlob(
       (blob) => {
         if (!blob) {
-          reject(new Error("Failed to process image."));
+          reject(new Error("Failed to convert image."));
           return;
         }
         resolve(blob);
@@ -100,25 +112,19 @@ function computeTargetSize(
   };
 }
 
-async function encodeCanvasImage(
+async function encodeCanvasAsJpeg(
   canvas: HTMLCanvasElement,
-  preferredMime: SupportedMimeType,
   fileName: string,
   originalSizeBytes: number
 ): Promise<SelectedImage> {
-  const targetMime: SupportedMimeType =
-    preferredMime === "image/png" ? "image/webp" : preferredMime;
+  const outputMime: SupportedMimeType = "image/jpeg";
+  let blob = await canvasToBlob(canvas, outputMime, OUTPUT_QUALITY);
 
-  let blob = await canvasToBlob(canvas, targetMime, OUTPUT_QUALITY);
-  let actualMime: SupportedMimeType = ALLOWED_MIME_TYPES.has(
-    blob.type as SupportedMimeType
-  )
-    ? (blob.type as SupportedMimeType)
-    : targetMime;
-
-  if (actualMime === "image/png" && blob.size > 1_500_000) {
-    blob = await canvasToBlob(canvas, "image/jpeg", OUTPUT_QUALITY);
-    actualMime = "image/jpeg";
+  if (blob.size > MAX_OUTPUT_SIZE_BYTES) {
+    blob = await canvasToBlob(canvas, outputMime, 0.65);
+  }
+  if (blob.size > MAX_OUTPUT_SIZE_BYTES) {
+    throw new Error("Processed image still exceeds the 10 MB limit.");
   }
 
   const previewUrl = await blobToDataUrl(blob);
@@ -127,7 +133,7 @@ async function encodeCanvasImage(
 
   return {
     fileName,
-    mimeType: actualMime,
+    mimeType: outputMime,
     previewUrl,
     base64Data,
     originalSizeBytes,
@@ -143,14 +149,13 @@ export async function processImageFile(file: File): Promise<SelectedImage> {
     throw new Error(validationError);
   }
 
-  const sourceMime = inferMimeType(file) ?? "image/jpeg";
   const objectUrl = URL.createObjectURL(file);
 
   try {
     const img = await loadImageElement(objectUrl);
     const { width, height } = computeTargetSize(
-      img.naturalWidth || img.width,
-      img.naturalHeight || img.height,
+      img.naturalWidth || img.width || 1024,
+      img.naturalHeight || img.height || 1024,
       MAX_IMAGE_DIMENSION_PX
     );
 
@@ -163,8 +168,12 @@ export async function processImageFile(file: File): Promise<SelectedImage> {
       throw new Error("Browser image processing is unavailable.");
     }
 
+    // Fill white background before drawing so transparent PNG/WEBP/GIF/SVG convert cleanly to JPEG.
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
-    return await encodeCanvasImage(canvas, sourceMime, file.name, file.size);
+
+    return await encodeCanvasAsJpeg(canvas, file.name, file.size);
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
@@ -196,5 +205,5 @@ export async function captureVideoFrame(
   }
 
   ctx.drawImage(video, 0, 0, width, height);
-  return encodeCanvasImage(canvas, "image/jpeg", "camera-photo.jpg", 0);
+  return encodeCanvasAsJpeg(canvas, "camera-photo.jpg", 0);
 }

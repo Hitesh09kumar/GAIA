@@ -104,7 +104,7 @@ export function ImageUploader({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        accept="image/*"
         className="sr-only"
         onChange={handleFileChange}
       />
@@ -231,7 +231,9 @@ export function ImageUploader({
                 ? "Preparing image..."
                 : "Click to upload or drag and drop an image"}
             </p>
-            <p className="dropzone-hint">JPG, PNG, or WEBP · Max 10 MB</p>
+            <p className="dropzone-hint">
+              JPG, PNG, WEBP, GIF, BMP, AVIF · Auto-converted &amp; resized
+            </p>
           </div>
 
           <div className="dropzone-divider">

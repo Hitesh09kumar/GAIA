@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_IMAGE_SIZE_BYTES,
+  MAX_INPUT_SIZE_BYTES,
   validateImageFile,
 } from "../imageProcessor";
 
@@ -11,7 +11,7 @@ function makeFakeFile(name: string, type: string, size: number): File {
 }
 
 describe("validateImageFile", () => {
-  it("accepts valid JPG, PNG, and WEBP files under 10 MB", () => {
+  it("accepts standard and additional browser-supported image formats", () => {
     expect(
       validateImageFile(makeFakeFile("photo.jpg", "image/jpeg", 500_000))
     ).toBeNull();
@@ -21,22 +21,31 @@ describe("validateImageFile", () => {
     expect(
       validateImageFile(makeFakeFile("scan.webp", "image/webp", 250_000))
     ).toBeNull();
-  });
-
-  it("rejects unsupported file types", () => {
     expect(
       validateImageFile(makeFakeFile("animation.gif", "image/gif", 10_000))
-    ).toMatch(/Unsupported file type/i);
+    ).toBeNull();
     expect(
-      validateImageFile(makeFakeFile("doc.pdf", "application/pdf", 10_000))
-    ).toMatch(/Unsupported file type/i);
+      validateImageFile(makeFakeFile("modern.avif", "image/avif", 10_000))
+    ).toBeNull();
+    expect(
+      validateImageFile(makeFakeFile("bitmap.bmp", "", 10_000))
+    ).toBeNull();
   });
 
-  it("rejects files over 10 MB", () => {
+  it("rejects non-image files", () => {
+    expect(
+      validateImageFile(makeFakeFile("doc.pdf", "application/pdf", 10_000))
+    ).toMatch(/does not appear to be an image/i);
+    expect(
+      validateImageFile(makeFakeFile("empty.jpg", "image/jpeg", 0))
+    ).toMatch(/empty/i);
+  });
+
+  it("rejects input files over the browser processing limit", () => {
     expect(
       validateImageFile(
-        makeFakeFile("huge.jpg", "image/jpeg", MAX_IMAGE_SIZE_BYTES + 1)
+        makeFakeFile("huge.jpg", "image/jpeg", MAX_INPUT_SIZE_BYTES + 1)
       )
-    ).toMatch(/10 MB/i);
+    ).toMatch(/too large/i);
   });
 });

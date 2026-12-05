@@ -19,7 +19,7 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const GENERIC_FAILURE_MESSAGE =
   "Something went wrong. Please try again in a moment.";
 const INVALID_IMAGE_MESSAGE =
-  "Please upload a valid JPG, PNG, or WEBP image under 10 MB.";
+  "The image could not be processed. Please try a different image file.";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

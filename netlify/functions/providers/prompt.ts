@@ -120,6 +120,9 @@ export function parseProviderResponse(rawText: string): ImageAnalysisResult {
   };
 }
 
+const IMAGE_USER_ERROR_PATTERN =
+  /invalid.*image|corrupt|unable to process.*image|could not.*image|unsupported.*image|image.*too large|bad image|cannot decode image/i;
+
 export function classifyHttpError(
   status: number,
   providerName: string,
@@ -133,7 +136,10 @@ export function classifyHttpError(
     );
   }
 
-  if (status === 400 || status === 415 || status === 422) {
+  if (
+    (status === 400 || status === 415 || status === 422) &&
+    IMAGE_USER_ERROR_PATTERN.test(detail)
+  ) {
     return new ProviderError(
       "user_error",
       `${providerName} rejected the image (${status}): ${detail.slice(0, 200)}`,

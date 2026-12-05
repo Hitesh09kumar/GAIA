@@ -3,7 +3,10 @@ import {
   AllProvidersFailedError,
   ProviderManager,
 } from "../manager.ts";
-import { parseProviderResponse } from "../prompt.ts";
+import {
+  classifyHttpError,
+  parseProviderResponse,
+} from "../prompt.ts";
 import {
   type AnalyzeImageInput,
   type ImageAnalysisResult,
@@ -174,5 +177,21 @@ describe("parseProviderResponse safety & validation", () => {
     expect(parsed.safe).toBe(true);
     expect(parsed.main_subject).toBe("Notebook");
     expect(parsed.objects).toEqual(["notebook", "pen", "desk"]);
+  });
+});
+
+describe("classifyHttpError", () => {
+  it("treats explicit bad-image 400 errors as user_error", () => {
+    const err = classifyHttpError(400, "Gemini", "Unable to process input image");
+    expect(err.kind).toBe("user_error");
+  });
+
+  it("treats non-image 400 provider errors as transient for fallback", () => {
+    const err = classifyHttpError(
+      400,
+      "Groq",
+      "response_format json_object is not supported for this model"
+    );
+    expect(err.kind).toBe("transient");
   });
 });
